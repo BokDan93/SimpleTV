@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.util.EventLogger
@@ -119,6 +120,13 @@ class TvPlayerEngine @Inject constructor(
     )
 
     private val renderers by lazy { buildRenderers() }
+
+    /** Одна оценка скорости на все каналы: после переключения плеер уже знает, что потянет сеть. */
+    private val bandwidthMeter by lazy {
+        DefaultBandwidthMeter.Builder(context)
+            .setInitialBitrateEstimate(INITIAL_BITRATE_ESTIMATE)
+            .build()
+    }
 
     /** Запускает канал с начала. Старый плеер освобождается до создания нового. */
     suspend fun play(channel: Channel) {
@@ -273,7 +281,9 @@ class TvPlayerEngine @Inject constructor(
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setForceHighestSupportedBitrate(true)
+                    // Качество подстраивается под скорость: просела — берём версию легче,
+                    // восстановилась — возвращаем лучшую. Канал не должен останавливаться.
+                    .setForceHighestSupportedBitrate(false)
                     // Туннель выключен всегда: с ним HDMI-звук перезапускается
                     // при каждом переключении и телевизор пищит.
                     .setTunnelingEnabled(false),
@@ -290,6 +300,7 @@ class TvPlayerEngine @Inject constructor(
         return ExoPlayer.Builder(context, renderers)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
+            .setBandwidthMeter(bandwidthMeter)
             .setAudioAttributes(audio, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -500,6 +511,8 @@ class TvPlayerEngine @Inject constructor(
         const val LIVE_OFFSET_MS = 40_000L
         const val LIVE_MIN_OFFSET_MS = 20_000L
 
+        /** С этой оценки (бит/с) первый канал сразу открывается в HD, дальше решает замер. */
+        const val INITIAL_BITRATE_ESTIMATE = 6_000_000L
         const val BUFFER_MIN_MS = 30_000
         const val BUFFER_MAX_MS = 60_000
         const val BUFFER_START_MS = 2_500
