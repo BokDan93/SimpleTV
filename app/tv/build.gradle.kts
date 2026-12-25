@@ -37,7 +37,7 @@ val releaseStoreFile = releaseSigningValue("RELEASE_KEYSTORE_FILE", "storeFile")
 
 // Версия для зрителя; она же входит в имя готового файла:
 // app/tv/build/outputs/apk/release/tv-<версия>-release.apk
-val appVersionName = "1.3.7"
+val appVersionName = "1.3.7-auto"
 base.archivesName = "tv-$appVersionName"
 
 android {
